@@ -10,6 +10,7 @@ Runs in GitHub Codespaces (Ubuntu 24.04) with Docker Compose.
 |---|---|---|---|
 | web | nginx:1.27-alpine | 8080 | Static website (site/) |
 | monitor | louislam/uptime-kuma:1 | 3001 | Uptime monitoring and alerts |
+| oracle | gvenzl/oracle-free:23-slim | 1521 | Oracle Database Free (data in the named volume oracle-data) |
 
 ## Repository layout
 
@@ -26,8 +27,15 @@ Runs in GitHub Codespaces (Ubuntu 24.04) with Docker Compose.
 
 ## Quick start
 
+    cp .env.example .env    # then set your own passwords in .env
     docker compose up -d
     curl http://localhost:8080
+
+All docker compose commands need .env, which is ignored by git. The passwords are only read when the database is first created.
+
+The first start of Oracle takes a couple of minutes. When `docker compose ps oracle` shows healthy, log in with the APP_USER from .env:
+
+    docker exec -it oracle sqlplus <APP_USER>@//localhost:1521/FREEPDB1
 
 Uptime Kuma runs on port 3001. The HTTP monitor checks http://web:80, since containers reach each other by service name on the Docker network.
 
@@ -37,6 +45,8 @@ Uptime Kuma runs on port 3001. The HTTP monitor checks http://web:80, since cont
     ./scripts/restore-test.sh
 
 The restore test verifies the checksum, compares the restored files with the originals, confirms that the monitoring database is included, and serves the restored site on port 8081. Results are appended to docs/restore-tests.log.
+
+The Oracle database is not included in these backups yet.
 
 ## Updates
 

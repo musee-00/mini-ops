@@ -1,2 +1,4 @@
 data/
 backups/
+.env
+PLAN.md
