@@ -1,0 +1,67 @@
+-- Frågor mot lagret. Ändrar ingen data i del 1.
+SET PAGESIZE 100
+SET LINESIZE 150
+COLUMN namn FORMAT A30
+COLUMN titel FORMAT A35
+
+-- Del 1: WHERE och ORDER BY
+
+-- 1a. Vilka artiklar räknas i meter? Visa artikelnummer och namn, i bokstavsordning efter namn.
+
+SELECT artikelnummer, namn
+FROM artiklar
+WHERE enhet = 'm'
+ORDER BY namn;
+ 
+-- 1b. Vilka lagerplatser har plats för fler än 200? Visa platskod och max_antal, störst först.
+
+SELECT platskod, max_antal
+FROM lagerplatser
+WHERE max_antal > 200
+ORDER BY max_antal DESC;
+
+-- 1c. Vilka ärenden är nya? Visa titel och skapad_datum, nyast först.
+
+SELECT titel, skapad_datum
+FROM arenden
+WHERE status = 'ny'
+ORDER BY skapad_datum DESC;
+
+-- Del 2: JOIN över tre tabeller
+-- 2a. Var ligger headseten? Visa namn, platskod och antal, i ordning efter platskod.
+
+SELECT a.namn, l.platskod, s.antal
+FROM artiklar a
+JOIN saldon s ON s.artikel_id = a.artikel_id
+JOIN lagerplatser l ON l.plats_id = s.plats_id
+WHERE a.namn LIKE 'Headset'
+ORDER BY l.platskod;
+
+
+
+-- 2b. Vad ligger på plats A-01? Visa platskod, namn och antal, störst antal först.
+
+SELECT l.platskod, a.namn, s.antal
+FROM lagerplatser l
+JOIN saldon s ON s.plats_id = l.plats_id
+JOIN artiklar a ON a.artikel_id = s.artikel_id
+WHERE l.platskod = 'A-01'
+ORDER BY s.antal DESC;
+
+-- Del 3: GROUP BY och HAVING
+
+-- 3a. Hur mycket ligger det totalt på varje lagerplats? Visa platskod och summan, lägst först.
+SELECT l.platskod, SUM(s.antal) AS total_antal
+FROM lagerplatser l
+JOIN saldon s ON s.plats_id = l.plats_id
+GROUP BY l.platskod
+ORDER BY total_antal ASC;
+
+-- 3b. Vilka lagerplatser har ett saldo under 20 totalt? Samma som 3a, men bara de platserna.
+
+SELECT l.platskod, SUM(s.antal) AS total_antal
+FROM lagerplatser l
+JOIN saldon s ON s.plats_id = l.plats_id
+GROUP BY l.platskod
+HAVING SUM(s.antal) < 20
+ORDER BY total_antal ASC;
