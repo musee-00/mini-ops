@@ -134,6 +134,26 @@ Looks up A, AAAA, CNAME, MX, NS and TXT records with dig and writes a report to 
 6. If the site content is broken, restore it from the latest backup.
 7. Document what happened in docs/incident-log.md.
 
+## Runbook: database not answering
+
+Work from the outside in: container, then listener, then database, then disk. Note the time of each step for the incident log.
+
+1. **Alert.** Check Uptime Kuma (monitor "mini-ops oracle") and note when it went down. Confirm with `./scripts/db_health.sh` (exit code 2 = no answer).
+2. **Container.** Run `docker ps -a --filter name=oracle`.
+   - Exited: start it with `docker start oracle`, or `docker compose up -d` if it was removed.
+   - Up but `(unhealthy)` or `(health: starting)`: Oracle may still be starting, wait 1 to 2 minutes and check again.
+   - Error such as `RWLayer ... unexpectedly nil`: recreate the container with `docker compose rm -f oracle` and `docker compose up -d oracle`. The data is in the volume and survives (see the incident on 2026-12-29).
+3. **Logs.** Run `docker logs oracle --tail 100` and look for:
+   - `DATABASE IS READY TO USE!` and `FREEPDB1 opened read write`: the database is up, so check the connection details and passwords in .env.
+   - `ORA-` errors, for example ORA-00600 (internal error) or ORA-04031 (out of shared memory).
+   - `Beginning crash recovery`: the last stop was not clean, wait until `Completed crash recovery`.
+   - The full alert log is in the container: `/opt/oracle/diag/rdbms/free/FREE/trace/alert_FREE.log`.
+4. **Listener and PDB.** Error ORA-12514 means the listener is up but FREEPDB1 is not registered yet: wait and try again. Check with `docker exec oracle lsnrctl status`.
+5. **Disk.** Run `df -h /` and `docker system df`. Oracle stops writing when the disk is full. The health check also warns when a tablespace is over 85 %.
+6. **Verify.** `./scripts/db_health.sh` returns exit code 0, the Kuma monitor is green, and a query works: `SELECT COUNT(*) FROM saldon;` as APP_USER.
+7. **Restore if data is lost.** Restore a single table from the latest dump with `impdp ... tables=<SCHEMA>.<TABLE>`, or check the recycle bin first: `FLASHBACK TABLE <table> TO BEFORE DROP;`. Run `./scripts/db_restore_test.sh` before trusting an older dump.
+8. **Document** what happened in docs/incident-log.md.
+
 ## Author
 
 Musee Mengsteab – B.Sc. Computer Engineering (Embedded Systems), Jönköping University
