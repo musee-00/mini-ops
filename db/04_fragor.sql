@@ -97,3 +97,19 @@ DELETE FROM saldon WHERE artikel_id = 39 AND plats_id = (SELECT plats_id FROM la
 -- 5d. Räkna varorna på A-01. Ska vara 2.
 SELECT COUNT(*) FROM saldon WHERE plats_id = (SELECT plats_id FROM lagerplatser WHERE platskod = 'A-01');
 ROLLBACK;
+
+-- Del 6: EXPLAIN PLAN före och efter ett index
+
+-- 6a. Före: namn har inget index.
+EXPLAIN PLAN FOR SELECT artikelnummer, min_antal FROM artiklar WHERE namn = 'Headset';
+SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(format => 'BASIC'));
+
+-- 6b. Skapa ett index på namn. Skriv själv, som i 03_index_vyer.sql:
+CREATE INDEX ix_artiklar_namn ON artiklar(namn);    
+
+
+-- 6c. Efter: samma EXPLAIN PLAN igen. Kopiera de två raderna från 6a:
+EXPLAIN PLAN FOR SELECT artikelnummer, min_antal FROM artiklar WHERE namn = 'Headset';
+SELECT * FROM TABLE(DBMS_XPLAN.DISPLAY(format => 'BASIC'));
+-- 6d. Ta bort indexet, så att filen kan köras igen:
+DROP INDEX ix_artiklar_namn;
