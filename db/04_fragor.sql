@@ -65,3 +65,19 @@ JOIN saldon s ON s.plats_id = l.plats_id
 GROUP BY l.platskod
 HAVING SUM(s.antal) < 20
 ORDER BY total_antal ASC;
+
+
+-- Del 4: Subquery och analytisk funktion
+
+-- 4a. Vilka artiklar har en högre beställningsgräns (min_antal) än genomsnittet? Visa namn och min_antal, högst först.
+SELECT namn, min_antal
+FROM artiklar
+WHERE min_antal > (SELECT AVG(min_antal) FROM artiklar)
+ORDER BY min_antal DESC;
+
+
+-- 4b. Gör en topplista över artiklarna efter min_antal, högst först. Visa placering, namn och min_antal.
+SELECT namn, min_antal, RANK() OVER (ORDER BY min_antal DESC) AS placering
+FROM artiklar
+ORDER BY placering; 
+
