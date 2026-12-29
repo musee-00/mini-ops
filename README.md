@@ -22,8 +22,10 @@ Runs in GitHub Codespaces (Ubuntu 24.04) with Docker Compose.
 | scripts/restore-test.sh | Verifies that the latest backup can actually be restored |
 | scripts/update.sh | Safe update routine: backup, patch, health check, log |
 | scripts/dns-check.sh | DNS lookup report for a domain (A, MX, NS, TXT and more) |
+| db/ | SQL files for the Oracle schema, test data, indexes, views, queries and privileges |
+| scripts/db_*.sh | Database setup, users, Data Pump backup, restore test and health check |
 | ansible/ | Playbook that sets up and verifies the environment |
-| docs/ | Incident log, update log and restore test log |
+| docs/ | Incident log, update log, restore test log and privilege test |
 
 ## Quick start
 
@@ -46,7 +48,7 @@ Uptime Kuma runs on port 3001. The HTTP monitor checks http://web:80, since cont
 
 The restore test verifies the checksum, compares the restored files with the originals, confirms that the monitoring database is included, and serves the restored site on port 8081. Results are appended to docs/restore-tests.log.
 
-The Oracle database is not included in these backups yet.
+These scripts back up the website and the monitoring data. The Oracle database has its own backup, see [Database](#database).
 
 ## Updates
 
@@ -58,7 +60,63 @@ Order: backup first, then system packages (apt), then container images, then a h
 
     ansible-playbook -i ansible/inventory.ini ansible/site.yml
 
-The playbook ensures folders, script permissions and .gitignore rules, starts the containers and checks that the website responds. It is idempotent: a second run reports changed=0.
+The playbook ensures folders, script permissions and .gitignore rules, starts the containers, checks that the website responds, waits until Oracle is healthy and runs the database health check. It is idempotent: a second run reports changed=0.
+
+## Database
+
+Oracle Database Free (26ai) runs in the `oracle` container. The application data lives in the pluggable database FREEPDB1, in the schema owned by APP_USER. Data files are stored in the named volume `oracle-data`, so they survive when the container is recreated.
+
+### Schema: a small warehouse
+
+| Table | Content |
+|---|---|
+| artiklar | Items: item number (unique), name, unit, minimum stock |
+| lagerplatser | Storage locations: zone, shelf, max capacity |
+| saldon | Stock per item and location (composite primary key, foreign keys to both) |
+| arenden | Support tickets, optionally linked to an item |
+
+Constraints: primary and foreign keys, UNIQUE, NOT NULL and CHECK (for example allowed units and statuses, no negative stock). Indexes on the foreign key columns and on ticket status. The view `v_lagerstatus` shows total stock per item and flags items below their minimum.
+
+### Set up from scratch
+
+    ./scripts/db_setup.sh    # drops and recreates tables, data, indexes and view (asks for "yes")
+    ./scripts/db_users.sh    # creates roles and users, run again after db_setup.sh
+
+| File | Purpose |
+|---|---|
+| db/00_reset.sql | Drops the view and tables |
+| db/01_schema.sql | Tables and constraints |
+| db/02_data.sql | Test data: 40 items, 30 locations, 108 stock rows, 40 tickets |
+| db/03_index_vyer.sql | Indexes and the view v_lagerstatus |
+| db/04_fragor.sql | Example queries: JOIN, GROUP BY/HAVING, subquery, RANK(), a transaction with ROLLBACK, EXPLAIN PLAN before and after an index |
+| db/05_behorigheter.sql | Roles and users with least privilege, plus audit queries |
+
+### Users and privileges
+
+| Role | Privileges | User |
+|---|---|---|
+| lager_las | SELECT on all tables and the view | rapport_user (reporting, read only) |
+| lager_skriv | SELECT, plus INSERT and UPDATE on saldon and arenden | app_user (application) |
+
+No user gets DELETE or DDL rights. The test in docs/behorighet-test.md shows that rapport_user can read but gets an error on UPDATE and DELETE. Passwords are read from .env and never written to committed files.
+
+### Backup and restore
+
+    ./scripts/db_backup.sh          # Data Pump export of the schema to backups/db/, with SHA-256 checksum, keeps 7
+    ./scripts/db_restore_test.sh    # imports the latest dump into a test schema and compares row counts
+
+The export uses `flashback_time=systimestamp`, so all tables are consistent with each other. The restore test verifies the checksum, imports with REMAP_SCHEMA into a temporary schema, compares the row count of every table with the original and appends PASSED or FAILED to docs/restore-tests.log.
+
+To restore a single dropped table, copy the dump into the container's DATA_PUMP_DIR and run `impdp ... tables=<SCHEMA>.<TABLE>`. This was tested on 2026-12-29, see docs/incident-log.md.
+
+Data Pump is a logical backup: it can restore single tables or schemas, but only to the time of the export. A production database would also use RMAN (physical backup with archived redo logs) for point-in-time recovery of the whole database.
+
+### Monitoring
+
+- Uptime Kuma checks TCP port `oracle:1521` every 60 seconds.
+- `./scripts/db_health.sh` logs in through the listener, runs `SELECT 1 FROM dual` and checks tablespace usage in `DBA_TABLESPACE_USAGE_METRICS`. Exit code 0 = OK, 1 = a tablespace over 85 %, 2 = the database does not answer. Results go to logs/db-health.log.
+
+The port check alone is not enough: the listener opens port 1521 before the database is open, so the health check runs a real query.
 
 ## DNS
 
