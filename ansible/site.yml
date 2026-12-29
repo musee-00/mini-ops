@@ -14,14 +14,14 @@
       ansible.builtin.file:
         path: "{{ project_dir }}/scripts/{{ item }}"
         mode: "0755"
-      loop: [backup.sh, restore-test.sh, update.sh]
+      loop: [backup.sh, restore-test.sh, update.sh, db_setup.sh, db_users.sh, db_backup.sh, db_restore_test.sh, db_health.sh]
 
-    - name: Ensure data and backups are never committed to git
+    - name: Ensure data, backups, passwords and logs are never committed to git
       ansible.builtin.lineinfile:
         path: "{{ project_dir }}/.gitignore"
         line: "{{ item }}"
         create: true
-      loop: ["data/", "backups/"]
+      loop: ["data/", "backups/", ".env", "logs/"]
 
     - name: Start containers
       ansible.builtin.command: docker compose up -d
@@ -36,3 +36,22 @@
         return_content: true
       register: page
       failed_when: "'mini-ops is running' not in page.content"
+
+    - name: Wait until the Oracle container is healthy
+      ansible.builtin.command:
+        cmd: !unsafe "docker inspect --format '{{.State.Health.Status}}' oracle"
+      register: oracle_health
+      until: oracle_health.stdout == "healthy"
+      retries: 30
+      delay: 10
+      changed_when: false
+
+    - name: Check that the database answers and has free space
+      ansible.builtin.command: "{{ project_dir }}/scripts/db_health.sh"
+      register: db_health
+      changed_when: false
+      failed_when: db_health.rc == 2
+
+    - name: Show database health
+      ansible.builtin.debug:
+        var: db_health.stdout_lines
