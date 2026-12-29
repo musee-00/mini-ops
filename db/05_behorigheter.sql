@@ -40,3 +40,23 @@ GRANT lager_las TO rapport_user;
 CREATE USER app_user IDENTIFIED BY "&app_pw";
 GRANT CREATE SESSION TO app_user;
 GRANT lager_skriv TO app_user;  
+
+
+-- 4. Granskning: vem har vilka rättigheter?
+SET PAGESIZE 100
+COLUMN grantee FORMAT A14
+COLUMN granted_role FORMAT A14
+COLUMN table_name FORMAT A14
+COLUMN privilege FORMAT A10
+
+-- 4a. Vilka roller har rapport_user, app_user och lager_skriv? Sortera efter grantee.
+SELECT grantee, granted_role
+FROM dba_role_privs
+WHERE grantee IN ('RAPPORT_USER', 'APP_USER', 'LAGER_SKRIV')
+ORDER BY grantee, granted_role; 
+
+-- 4b. Vilka tabellrättigheter har lager_las och lager_skriv? Sortera efter grantee, table_name och privilege.
+SELECT grantee, table_name, privilege
+FROM dba_tab_privs
+WHERE grantee IN ('LAGER_LAS', 'LAGER_SKRIV')
+ORDER BY grantee, table_name, privilege;    
