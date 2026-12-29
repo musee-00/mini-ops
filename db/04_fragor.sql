@@ -81,3 +81,19 @@ SELECT namn, min_antal, RANK() OVER (ORDER BY min_antal DESC) AS placering
 FROM artiklar
 ORDER BY placering; 
 
+-- Del 5: Transaktion med UPDATE, DELETE och ROLLBACK
+-- Slutar med ROLLBACK, så att filen kan köras utan att ändra datan.
+update saldon
+set antal = antal - 10
+where artikel_id = 39 and plats_id = (select plats_id from lagerplatser where platskod = 'A-01');
+-- 5a. Plocka 10 arbetshandskar från A-01 (artikel 39, plats 1).
+SELECT * FROM saldon WHERE artikel_id = 39 AND plats_id = (SELECT plats_id FROM lagerplatser WHERE platskod = 'A-01');
+
+-- 5b. Visa antalet. Ska vara 18.
+SELECT antal FROM saldon WHERE artikel_id = 39 AND plats_id = (SELECT plats_id FROM lagerplatser WHERE platskod = 'A-01');
+
+-- 5c. Ta bort handskarna från A-01.
+DELETE FROM saldon WHERE artikel_id = 39 AND plats_id = (SELECT plats_id FROM lagerplatser WHERE platskod = 'A-01');
+-- 5d. Räkna varorna på A-01. Ska vara 2.
+SELECT COUNT(*) FROM saldon WHERE plats_id = (SELECT plats_id FROM lagerplatser WHERE platskod = 'A-01');
+ROLLBACK;
